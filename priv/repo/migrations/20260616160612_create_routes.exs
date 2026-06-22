@@ -5,7 +5,7 @@ defmodule TransitSystem.Repo.Migrations.CreateRoutes do
   def change do
     create table(:routes, primary_key: false) do
       add :route_id, :bigint, primary_key: true
-      add :feed_version_id, references(:feed_version, on_delete: :delete_all), null: false
+      add :feed_version_id, references(:feed_versions, on_delete: :delete_all), null: false
       add :agency_id, :string
       add :route_short_name, :string
       add :route_long_name, :string
