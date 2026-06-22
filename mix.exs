@@ -48,7 +48,14 @@ defmodule TransitSystem.MixProject do
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.2.0"},
-      {:bandit, "~> 1.5"}
+      {:bandit, "~> 1.5"},
+      {:bcrypt_elixir, "~> 3.0"}, #hashing password
+      {:absinthe, "~> 1.7"},
+      {:absinthe_plug, "~> 1.5"},
+      {:absinthe_phoenix, "~> 2.0"},
+      {:dataloader, "~> 2.0"},
+      {:req, "~> 0.5"},
+      {:nimble_csv, "~> 1.0"}
     ]
   end
 

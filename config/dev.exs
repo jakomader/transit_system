@@ -8,8 +8,11 @@ config :transit_system, TransitSystem.Repo,
   database: "transit_system_dev",
   stacktrace: true,
   show_sensitive_data_on_connection_error: true,
-  pool_size: 10
+  pool_size: 10,
 
+  queue_target: 5_000,
+  queue_interval: 1_000,
+  timeout: 60_000
 # For development, we disable any cache and enable
 # debugging and code reloading.
 #
