@@ -1,4 +1,3 @@
-#
 defmodule TransitSystem.Repo.Migrations.CreateFeedVersions do
   use Ecto.Migration
 

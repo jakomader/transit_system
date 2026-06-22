@@ -21,7 +21,7 @@ defmodule TransitSystem.Trip do
     belongs_to :feed_version, TransitSystem.FeedVersion, define_field: false
     field :feed_version_id, :id
 
-    belongs_to :route, TransitSystem.Route, define_field: false
+    belongs_to :route, TransitSystem.Route, define_field: false, references: :route_id
     field :route_id, :id
 
     has_many :stop_times, TransitSystem.StopTime, foreign_key: :trip_id
@@ -29,16 +29,9 @@ defmodule TransitSystem.Trip do
     timestamps()
   end
 
-  def changeset(route, attrs) do
-    route
-    |> cast(attrs, [
-    :trip_id,
-    :feed_version_id,
-    :route_id,
-    :service_id,
-    :direction_id,
-    :shape_id
-    ])
+  def changeset(trip, attrs) do
+    trip
+    |> cast(attrs, [:trip_id, :feed_version_id, :route_id, :service_id, :direction_id, :shape_id])
     |> validate_required([:trip_id, :feed_version_id, :route_id])
   end
 end

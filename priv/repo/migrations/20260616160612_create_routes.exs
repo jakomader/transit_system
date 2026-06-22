@@ -1,4 +1,3 @@
-#
 defmodule TransitSystem.Repo.Migrations.CreateRoutes do
   use Ecto.Migration
 

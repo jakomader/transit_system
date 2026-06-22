@@ -7,7 +7,7 @@ defmodule TransitSystem.Shape do
      field :shape_pt_lat, :float
      field :shape_pt_lon, :float
      field :shape_pt_sequence, :integer
-     field :shape_dist_travelled, :float
+     field :shape_dist_traveled, :float
 
     belongs_to :feed_version, TransitSystem.FeedVersion, define_field: false
      field :feed_version_id, :id
@@ -23,7 +23,7 @@ defmodule TransitSystem.Shape do
       :shape_pt_lat,
       :shape_pt_lon,
       :shape_pt_sequence,
-      :shape_dist_travelled
+      :shape_dist_traveled
     ])
     |> validate_required([
       :feed_version_id,

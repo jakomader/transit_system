@@ -1,4 +1,3 @@
-#-
 defmodule TransitSystem.Repo.Migrations.CreateShapes do
   use Ecto.Migration
 
@@ -9,7 +8,7 @@ defmodule TransitSystem.Repo.Migrations.CreateShapes do
       add :shape_pt_lat, :float, null: false
       add :shape_pt_lon, :float, null: false
       add :shape_pt_sequence, :integer, null: false
-      add :shape_dist_travelled, :float
+      add :shape_dist_traveled, :float
 
       timestamps()
     end

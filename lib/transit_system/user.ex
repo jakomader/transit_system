@@ -15,7 +15,7 @@ defmodule TransitSystem.User do
     |> cast(attrs, [:email, :password, :role])
     |> validate_required([:email, :password, :role])
     |> validate_format(:email, ~r/@/)
-    |> unique_constraints(:email)
+    |> unique_constraint(:email)
     |> hash_password()
   end
 
