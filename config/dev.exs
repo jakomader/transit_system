@@ -8,7 +8,7 @@ config :transit_system, TransitSystem.Repo,
   database: "transit_system_dev",
   stacktrace: true,
   show_sensitive_data_on_connection_error: true,
-  pool_size: 10,
+  pool_size: 20,
 
   queue_target: 5_000,
   queue_interval: 1_000,

@@ -4,7 +4,13 @@ defmodule TransitSystem.GtfsImporter do
   alias TransitSystem.{FeedVersion, Route, Stop, Trip, StopTime, Shape}
 
   @feed_url "https://transport.orgp.spb.ru/Portal/transport/internalapi/gtfs/feed.zip"
-  @batch_size 200
+  @batch_size 1000
+
+  defp concurrency() do
+    pool_size = Repo.config()[:pool_size] || 10
+    desired = System.schedulers_online() * 2
+    max(1, min(desired, pool_size))
+  end
 
   def import_from_url do
     tmp_dir = System.tmp_dir!()
@@ -43,23 +49,23 @@ defmodule TransitSystem.GtfsImporter do
   end
 
   def import_from_dir(dir) do
-    feed_version =
-      Repo.transaction(
-        fn ->
-          Repo.query!("SET session_replication_role = 'replica'", [])
-          Repo.query!("TRUNCATE stop_times, trips, shapes, stops, routes CASCADE", [])
-          feed_version = create_feed_version(dir)
-          import_routes(dir, feed_version)
-          import_stops(dir, feed_version)
-          import_shapes(dir, feed_version)
-          import_trips(dir, feed_version)
-          import_stop_times(dir, feed_version)
-          Repo.query!("SET session_replication_role = 'origin'", [])
-          feed_version
-        end,
-        timeout: :infinity
-      )
-      |> elem(1)
+    # Prepare DB: set replication role and truncate tables first. Do not wrap
+    # the bulk imports in a single transaction: that would hold the connection
+    # and block parallel inserts (they need separate connections).
+    Repo.query!("SET session_replication_role = 'replica'", [])
+    Repo.query!("TRUNCATE stop_times, trips, shapes, stops, routes CASCADE", [])
+
+    feed_version = create_feed_version(dir)
+
+    # Perform heavy inserts outside of any long-lived transaction so worker
+    # tasks can check out connections concurrently.
+    import_routes(dir, feed_version)
+    import_stops(dir, feed_version)
+    import_shapes(dir, feed_version)
+    import_trips(dir, feed_version)
+    import_stop_times(dir, feed_version)
+
+    Repo.query!("SET session_replication_role = 'origin'", [])
 
     {:ok, feed_version}
   end
@@ -93,6 +99,8 @@ defmodule TransitSystem.GtfsImporter do
     path = Path.join(dir, "routes.txt")
 
     if File.exists?(path) do
+      concurrency = concurrency()
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
       path
       |> parse_csv_with_headers()
       |> Enum.map(fn row_map ->
@@ -107,18 +115,25 @@ defmodule TransitSystem.GtfsImporter do
           circular: parse_bool(row_map["circular"]),
           urban: parse_bool(row_map["urban"]),
           night: parse_bool(row_map["night"]),
-          inserted_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
-          updated_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+          inserted_at: now,
+          updated_at: now
         }
       end)
       |> Enum.uniq_by(& &1.route_id)
       |> Enum.chunk_every(@batch_size)
-      |> Enum.each(fn batch ->
-        Repo.insert_all(Route, batch,
-          on_conflict: :replace_all,
-          conflict_target: :route_id
-        )
-      end)
+      |> Task.async_stream(
+        fn batch ->
+          Repo.insert_all(Route, batch,
+            on_conflict: :replace_all,
+            conflict_target: :route_id,
+            timeout: :infinity
+          )
+        end,
+        max_concurrency: concurrency,
+        timeout: :infinity,
+        ordered: false
+      )
+      |> Stream.run()
     end
   end
 
@@ -126,6 +141,8 @@ defmodule TransitSystem.GtfsImporter do
     path = Path.join(dir, "stops.txt")
 
     if File.exists?(path) do
+      concurrency = concurrency()
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
       path
       |> parse_csv_with_headers()
       |> Enum.map(fn row_map ->
@@ -139,18 +156,25 @@ defmodule TransitSystem.GtfsImporter do
           location_type: parse_int(row_map["location_type"]),
           wheelchair_boarding: parse_int(row_map["wheelchair_boarding"]),
           transport_type: resolve_stop_transport_type(row_map["stop_id"], row_map["stop_name"]),
-          inserted_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
-          updated_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+          inserted_at: now,
+          updated_at: now
         }
       end)
       |> Enum.uniq_by(& &1.stop_id)
       |> Enum.chunk_every(@batch_size)
-      |> Enum.each(fn batch ->
-        Repo.insert_all(Stop, batch,
-          on_conflict: :replace_all,
-          conflict_target: :stop_id
-        )
-      end)
+      |> Task.async_stream(
+        fn batch ->
+          Repo.insert_all(Stop, batch,
+            on_conflict: :replace_all,
+            conflict_target: :stop_id,
+            timeout: :infinity
+          )
+        end,
+        max_concurrency: concurrency,
+        timeout: :infinity,
+        ordered: false
+      )
+      |> Stream.run()
     end
   end
 
@@ -158,6 +182,8 @@ defmodule TransitSystem.GtfsImporter do
     path = Path.join(dir, "shapes.txt")
 
     if File.exists?(path) do
+      concurrency = concurrency()
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
       path
       |> parse_csv_with_headers()
       |> Enum.map(fn row_map ->
@@ -168,14 +194,20 @@ defmodule TransitSystem.GtfsImporter do
           shape_pt_lon: parse_float(row_map["shape_pt_lon"]),
           shape_pt_sequence: parse_int(row_map["shape_pt_sequence"]),
           shape_dist_traveled: parse_float(row_map["shape_dist_traveled"]),
-          inserted_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
-          updated_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+          inserted_at: now,
+          updated_at: now
         }
       end)
       |> Enum.chunk_every(@batch_size)
-      |> Enum.each(fn batch ->
-        Repo.insert_all(Shape, batch)
-      end)
+      |> Task.async_stream(
+        fn batch ->
+          Repo.insert_all(Shape, batch, timeout: :infinity)
+        end,
+        max_concurrency: concurrency,
+        timeout: :infinity,
+        ordered: false
+      )
+      |> Stream.run()
     end
   end
 
@@ -183,6 +215,8 @@ defmodule TransitSystem.GtfsImporter do
     path = Path.join(dir, "trips.txt")
 
     if File.exists?(path) do
+      concurrency = concurrency()
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
       path
       |> parse_csv_with_headers()
       |> Enum.map(fn row_map ->
@@ -193,18 +227,25 @@ defmodule TransitSystem.GtfsImporter do
           service_id: parse_int(row_map["service_id"]),
           direction_id: parse_int(row_map["direction_id"]),
           shape_id: row_map["shape_id"],
-          inserted_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
-          updated_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+          inserted_at: now,
+          updated_at: now
         }
       end)
       |> Enum.uniq_by(& &1.trip_id)
       |> Enum.chunk_every(@batch_size)
-      |> Enum.each(fn batch ->
-        Repo.insert_all(Trip, batch,
-          on_conflict: :replace_all,
-          conflict_target: :trip_id
-        )
-      end)
+      |> Task.async_stream(
+        fn batch ->
+          Repo.insert_all(Trip, batch,
+            on_conflict: :replace_all,
+            conflict_target: :trip_id,
+            timeout: :infinity
+          )
+        end,
+        max_concurrency: concurrency,
+        timeout: :infinity,
+        ordered: false
+      )
+      |> Stream.run()
     end
   end
 
@@ -212,6 +253,9 @@ defmodule TransitSystem.GtfsImporter do
     path = Path.join(dir, "stop_times.txt")
 
     if File.exists?(path) do
+      concurrency = concurrency()
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
       path
       |> parse_csv_with_headers()
       |> Stream.map(fn row_map ->
@@ -224,14 +268,20 @@ defmodule TransitSystem.GtfsImporter do
           stop_sequence: parse_int(row_map["stop_sequence"]),
           shape_id: row_map["shape_id"],
           shape_dist_traveled: parse_float(row_map["shape_dist_traveled"]),
-          inserted_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
-          updated_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+          inserted_at: now,
+          updated_at: now
         }
       end)
       |> Enum.chunk_every(@batch_size)
-      |> Enum.each(fn batch ->
-        Repo.insert_all(StopTime, batch)
-      end)
+      |> Task.async_stream(
+        fn batch ->
+          Repo.insert_all(StopTime, batch, timeout: :infinity)
+        end,
+        max_concurrency: concurrency,
+        timeout: :infinity,
+        ordered: false
+      )
+      |> Stream.run()
     end
   end
 
