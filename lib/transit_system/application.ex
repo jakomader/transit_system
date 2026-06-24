@@ -12,6 +12,7 @@ defmodule TransitSystem.Application do
       TransitSystem.Repo,
       {DNSCluster, query: Application.get_env(:transit_system, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: TransitSystem.PubSub},
+      {TransitSystem.FeedImporterGenServer, []},
       # Start a worker by calling: TransitSystem.Worker.start_link(arg)
       # {TransitSystem.Worker, arg},
       # Start to serve requests, typically the last entry

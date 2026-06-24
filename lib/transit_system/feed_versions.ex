@@ -12,7 +12,6 @@ defmodule TransitSystem.FeedVersion do
     has_many :trips, TransitSystem.Trip, foreign_key: :feed_version_id
     has_many :stops, TransitSystem.Stop, foreign_key: :feed_version_id
     has_many :shapes, TransitSystem.Shape, foreign_key: :feed_version_id
-    has_many :stop_times, TransitSystem.StopTime, foreign_key: :feed_version_id
 
     timestamps()
   end

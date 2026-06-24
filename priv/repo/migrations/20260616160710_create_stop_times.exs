@@ -3,8 +3,6 @@ defmodule TransitSystem.Repo.Migrations.CreateStopTimes do
 
   def change do
     create table(:stop_times) do
-      add :feed_version_id, references(:feed_versions, on_delete: :delete_all), null: false
-
       add :trip_id, references(:trips, column: :trip_id, type: :bigint, on_delete: :delete_all),
         null: false
 

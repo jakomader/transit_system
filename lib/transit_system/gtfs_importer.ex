@@ -249,7 +249,7 @@ defmodule TransitSystem.GtfsImporter do
     end
   end
 
-  defp import_stop_times(dir, feed_version) do
+  defp import_stop_times(dir, _feed_version) do
     path = Path.join(dir, "stop_times.txt")
 
     if File.exists?(path) do
@@ -260,7 +260,6 @@ defmodule TransitSystem.GtfsImporter do
       |> parse_csv_with_headers()
       |> Stream.map(fn row_map ->
         %{
-          feed_version_id: feed_version.id,
           trip_id: parse_int(row_map["trip_id"]),
           stop_id: parse_int(row_map["stop_id"]),
           arrival_time_sec: parse_time_to_sec(row_map["arrival_time"]),
