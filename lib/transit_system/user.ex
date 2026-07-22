@@ -20,7 +20,7 @@ defmodule TransitSystem.User do
   end
 
   def hash_password(%Ecto.Changeset{valid?: true, changes: %{password: password}} = changeset) do
-    put_change(changeset, :hash_password, Bcrypt.hash_pwd_salt(password))
+    put_change(changeset, :password_hash, Bcrypt.hash_pwd_salt(password))
   end
 
   #No changes -> ignore

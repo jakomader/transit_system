@@ -58,7 +58,7 @@ defmodule TransitSystemWeb.Schema do
 
       resolve(fn %{route_id: route_id}, _ ->
         try do
-          route = TransitSystem.RouteQueries.get_routes_with_det(route_id)
+          route = TransitSystem.RouteQueries.get_route_with_det(route_id)
           {:ok, route}
         rescue
           Ecto.NoResultsError -> {:error, "route was not found"}
@@ -99,7 +99,23 @@ defmodule TransitSystemWeb.Schema do
         {:ok, trips}
       end)
     end
+    @desc "Find best trips between two stops (combinatorial)"
+    field :find_trips, list_of(:trip_option) do
+      arg(:from_stop_id, non_null(:id))
+      arg(:to_stop_id, non_null(:id))
+      arg(:limit, :integer, default_value: 3)
 
+      resolve(fn args, _ ->
+        trips =
+          TransitSystem.TripPlanner.find_trips(
+            args.from_stop_id,
+            args.to_stop_id,
+            limit: args.limit
+          )
+
+        {:ok, trips}
+      end)
+    end
     @desc "Get current user"
     field :me, :user do
       resolve(fn _, %{context: context} ->
@@ -200,6 +216,29 @@ defmodule TransitSystemWeb.Schema do
             %TransitSystem.Route{}
             |> TransitSystem.Route.changeset(attrs)
             |> Repo.insert()
+            |> case do
+              {:ok, route} -> {:ok, route}
+              {:error, changeset} -> {:error, format_errors(changeset)}
+            end
+        end
+      end)
+    end
+
+    @desc "Update a route"
+    field :update_route, :route do
+      arg(:route_id, non_null(:id))
+      arg(:input, non_null(:route_input))
+      middleware(TransitSystemWeb.Middleware.Auth)
+
+      resolve(fn %{route_id: route_id, input: input}, _ ->
+        case Repo.get(TransitSystem.Route, route_id) do
+          nil ->
+            {:error, "Route not found"}
+
+          route ->
+            route
+            |> TransitSystem.Route.changeset(input)
+            |> Repo.update()
             |> case do
               {:ok, route} -> {:ok, route}
               {:error, changeset} -> {:error, format_errors(changeset)}
@@ -373,11 +412,8 @@ def context(ctx) do
       nil ->
         fallback_query = from(fv in TransitSystem.FeedVersion, order_by: [desc: fv.id], select: fv.id, limit: 1)
         Repo.one(fallback_query)
-        id ->
-          id
-        end
-      end
-      def plugins do
-        [Absinthe.Middleware.Dataloader] ++ Absinthe.Plugin.defaults()
-      end
+      id ->
+        id
     end
+  end
+end

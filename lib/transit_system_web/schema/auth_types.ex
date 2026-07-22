@@ -18,7 +18,7 @@ defmodule TransitSystemWeb.Schema.AuthTypes do
     field :role, :string, default_value: "user"
   end
 
-  input_object :login_object do
+  input_object :login_input do
     field :email, non_null(:string)
     field :password, non_null(:string)
   end
